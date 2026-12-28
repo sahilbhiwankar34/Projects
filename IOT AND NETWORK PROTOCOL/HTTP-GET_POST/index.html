@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Environment Monitor</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #121d30;
+      --panel2: #17243a;
+      --text: #eef4ff;
+      --muted: #9aabc4;
+      --line: rgba(255,255,255,.09);
+      --green: #38d39f;
+      --blue: #6aa9ff;
+      --amber: #ffc46b;
+      --red: #ff7272;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, #1a3150 0, transparent 34%), var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    .wrap { width: min(1080px, 92%); margin: 0 auto; padding: 38px 0 28px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 28px; }
+    .eyebrow { color: var(--green); text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 800; }
+    h1 { margin: 7px 0 6px; font-size: clamp(1.7rem, 4vw, 2.5rem); letter-spacing: -.04em; }
+    .sub { color: var(--muted); margin: 0; }
+    .status-pill { display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--line); background: rgba(18,29,48,.8); padding: 10px 14px; border-radius: 999px; color: var(--muted); font-size: .88rem; white-space: nowrap; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px currentColor; }
+    .dot.online { background: var(--green); }
+    .dot.offline { background: var(--red); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .card { background: linear-gradient(145deg, rgba(23,36,58,.96), rgba(18,29,48,.96)); border: 1px solid var(--line); border-radius: 20px; padding: 22px; min-height: 178px; box-shadow: 0 18px 45px rgba(0,0,0,.16); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .label { color: var(--muted); font-size: .95rem; }
+    .icon { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 1.25rem; background: rgba(106,169,255,.12); }
+    .value { margin-top: 20px; font-size: clamp(2rem, 5vw, 2.8rem); font-weight: 750; letter-spacing: -.05em; }
+    .unit { font-size: 1rem; color: var(--muted); font-weight: 500; letter-spacing: 0; margin-left: 4px; }
+    .detail { margin-top: 7px; color: var(--muted); font-size: .88rem; }
+    .state { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; font-weight: 700; font-size: 1.05rem; }
+    .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+    .state.alert { color: #ff9999; }
+    .state.alert::before { background: var(--red); }
+    .footer { margin-top: 20px; padding: 17px 20px; border: 1px solid var(--line); border-radius: 16px; background: rgba(18,29,48,.65); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: .88rem; }
+    #message { color: var(--amber); }
+    .note { margin-top: 18px; color: var(--muted); font-size: .82rem; line-height: 1.55; }
+    @media (max-width: 620px) {
+      .wrap { padding-top: 25px; }
+      header { align-items: flex-start; flex-direction: column; }
+      .grid { grid-template-columns: 1fr; gap: 12px; }
+      .card { min-height: 155px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">IoT monitoring system</div>
+        <h1>Smart Environment Monitor</h1>
+        <p class="sub">Live readings from your ESP32 sensor network</p>
+      </div>
+      <div class="status-pill"><span id="serverDot" class="dot"></span><span id="connection">Connecting to server…</span></div>
+    </header>
+
+    <section class="grid" aria-label="Sensor readings">
+      <article class="card">
+        <div class="card-top"><span class="label">Temperature</span><span class="icon">🌡️</span></div>
+        <div class="value"><span id="temperature">--</span><span class="unit">°C</span></div>
+        <div class="detail">Current surrounding temperature</div>
+      </article>
+      <article class="card">
+        <div class="card-top"><span class="label">Humidity</span><span class="icon">💧</span></div>
+        <div class="value"><span id="humidity">--</span><span class="unit">%</span></div>
+        <div class="detail">Relative humidity in the environment</div>
+      </article>
+      <article class="card">
+        <div class="card-top"><span class="label">Motion detection</span><span class="icon">🚶</span></div>
+        <div id="motion" class="state">Waiting for data</div>
+        <div class="detail">PIR sensor status</div>
+      </article>
+      <article class="card">
+        <div class="card-top"><span class="label">Flame detection</span><span class="icon">🔥</span></div>
+        <div id="flame" class="state">Waiting for data</div>
+        <div class="detail">Flame sensor status</div>
+      </article>
+    </section>
+
+    <section class="footer">
+      <span>Last updated: <strong id="updated">Not received yet</strong></span>
+      <span id="message">Waiting for sensor data…</span>
+    </section>
+    <p class="note">The dashboard refreshes automatically every 3 seconds. Sensor values are displayed from the Spring Boot <code>/api/status</code> endpoint.</p>
+  </main>
+
+  <script>
+    // When this page is served by Spring Boot, this relative URL uses the same server.
+    const STATUS_URL = "/api/status";
+
+    function setConnection(online, text) {
+      document.getElementById("connection").textContent = text;
+      document.getElementById("serverDot").className = "dot " + (online ? "online" : "offline");
+    }
+
+    function setState(id, active, activeText, inactiveText) {
+      const el = document.getElementById(id);
+      el.textContent = active ? activeText : inactiveText;
+      el.className = "state" + (active && id === "flame" ? " alert" : "");
+    }
+
+    async function refreshReadings() {
+      const message = document.getElementById("message");
+      try {
+        const response = await fetch(STATUS_URL, { cache: "no-store" });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const data = await response.json();
+        if (data === null || typeof data !== "object") {
+          throw new Error("The status endpoint did not return sensor JSON.");
+        }
+
+        document.getElementById("temperature").textContent = data.temperature ?? "--";
+        document.getElementById("humidity").textContent = data.humidity ?? "--";
+
+        if (typeof data.motion === "boolean") {
+          setState("motion", data.motion, "Motion detected", "No motion detected");
+        } else {
+          document.getElementById("motion").textContent = "No data";
+        }
+
+        if (typeof data.flame === "boolean") {
+          setState("flame", data.flame, "Flame detected", "No flame detected");
+        } else {
+          document.getElementById("flame").textContent = "No data";
+        }
+
+        document.getElementById("updated").textContent = new Date().toLocaleTimeString();
+        message.textContent = "Sensor data received successfully";
+        setConnection(true, "Server connected");
+      } catch (error) {
+        setConnection(false, "Server not connected");
+        message.textContent = error.message.includes("JSON")
+          ? "Backend update needed: /api/status must return JSON sensor readings."
+          : "Could not load readings. Check that Spring Boot is running.";
+      }
+    }
+
+    refreshReadings();
+    setInterval(refreshReadings, 3000);
+  </script>
+</body>
+</html>
